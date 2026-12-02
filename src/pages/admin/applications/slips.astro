@@ -1,6 +1,7 @@
 ---
 import SlipCard from '../../../components/admin/SlipCard.astro';
 import { listApprovedForSlips, listCities, latestSeason } from '../../../lib/db';
+import { withoutPickupDay } from '../../../lib/pickup-numbers';
 export const prerender = false;
 const url = new URL(Astro.request.url);
 // Same fallback as the applications list: param wins, then the latest
@@ -28,6 +29,9 @@ const slips =
   town === 'stragglers' ? allSlips.filter((d) => d.app.straggler === 1) :
   allSlips;
 
+// Families whose slip would print with a blank pickup day (Sherlyn 2026-12).
+const noDay = withoutPickupDay(slips);
+
 const viewLabel =
   town === 'mailed' ? 'Mailed' :
   town === 'stragglers' ? 'Stragglers' :
@@ -48,6 +52,16 @@ const viewLabel =
     {town === 'adopted' && (
       <p>Adopted households don't get packing slips — the adopting organization or family provides their gifts.</p>
     )}
+    {noDay.length > 0 && (
+      <div class="no-print no-day" role="alert">
+        <p><strong>{noDay.length === 1 ? '1 family has' : `${noDay.length} families have`} no pickup day yet</strong> — their
+          slips would print with a blank pickup line, so they won't know when to come. Open each one, choose a pickup day,
+          and press "Save pickup day", then come back here:</p>
+        <ul>
+          {noDay.map((d) => <li><a href={`/admin/applications/${d.app.id}`}>{d.app.first_name} {d.app.last_name}</a>{d.app.pu_number != null ? ` (ID# ${d.app.pu_number})` : ''}</li>)}
+        </ul>
+      </div>
+    )}
     {town !== 'mailed' && town !== 'adopted' && slips.length === 0 && <p>No approved applications yet.</p>}
     {slips.map((d) => <SlipCard detail={d} />)}
     <style>
@@ -55,6 +69,7 @@ const viewLabel =
          routes skip the admin stylesheet, so bare defaults rendered 13px
          buttons — below the admin's 18px floor. None of this prints. */
       .no-print { font-size: 18px; }
+      .no-day { border-left: 6px solid #b45309; background: #fffbeb; padding: 12px 16px; margin: 12px 0; }
       button { font-size: 18px; font-family: Georgia, serif; background: #14532d; color: #ffffff; border: none; border-radius: 4px; padding: 10px 22px; cursor: pointer; }
       button:hover { background: #0c3d20; }
       a { color: #14532d; }
