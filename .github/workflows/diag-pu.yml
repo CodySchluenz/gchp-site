@@ -15,7 +15,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: |
           export CLOUDFLARE_ACCOUNT_ID=$(curl -sf -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" https://api.cloudflare.com/client/v4/accounts | jq -r '.result[0].id')
-          q() { npx wrangler d1 execute gchp --remote --json --command "$1" > out.json 2>err.txt || { echo "::error title=$2 failed::$(tail -c 600 err.txt | tr '\n' ' ')"; return; }; echo "::notice title=$2::$(jq -c '.[0].results' out.json | head -c 3500)"; }
+          q() { npx wrangler d1 execute gchp --remote --json --command "$1" > out.json 2>err.txt || { echo "::error title=$2 failed::$(tail -c 600 err.txt | tr '\n' ' ')"; return; }; R=$(sed -n '/^\[/,$p' out.json | jq -c '.[0].results' 2>/dev/null); [ -n "$R" ] || R="RAW $(tr '\n' ' ' < out.json | tail -c 800) ERR $(tr '\n' ' ' < err.txt | tail -c 400)"; echo "::notice title=$2::$(echo "$R" | head -c 3500)"; }
           q "SELECT id, pu_number pu, straggler s, status, household_type ht, city_id c, deleted_at IS NOT NULL del FROM applications WHERE season_year=2026 AND last_name LIKE 'Schul%' AND first_name LIKE 'Cass%'" target
           q "SELECT id, pu_number pu, straggler s, status, household_type ht, city_id c, deleted_at IS NOT NULL del FROM applications WHERE season_year=2026 AND (pu_number IN (1804,2411) OR id IN (1804,2411))" holders
           q "SELECT pu_number pu, id, straggler s, deleted_at IS NOT NULL del FROM applications WHERE season_year=2026 AND pu_number BETWEEN 2400 AND 2499 ORDER BY pu_number" straggler_block
