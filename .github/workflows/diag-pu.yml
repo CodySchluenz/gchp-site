@@ -1,0 +1,23 @@
+# TEMPORARY read-only diagnostic (2026-12-03): pickup-number clash for one
+# family. Prints ids and numbers only, never names. Remove after use.
+name: Diag pickup numbers
+on: workflow_dispatch
+jobs:
+  q:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, cache: npm }
+      - run: npm ci
+      - name: Query
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          export CLOUDFLARE_ACCOUNT_ID=$(curl -sf -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" https://api.cloudflare.com/client/v4/accounts | jq -r '.result[0].id')
+          q() { npx wrangler d1 execute gchp --remote --json --command "$1" > out.json 2>err.txt || { echo "::error title=$2 failed::$(tail -c 600 err.txt | tr '\n' ' ')"; return; }; echo "::notice title=$2::$(jq -c '.[0].results' out.json | head -c 3500)"; }
+          q "SELECT id, pu_number pu, straggler s, status, household_type ht, city_id c, deleted_at IS NOT NULL del FROM applications WHERE season_year=2026 AND last_name LIKE 'Schul%' AND first_name LIKE 'Cass%'" target
+          q "SELECT id, pu_number pu, straggler s, status, household_type ht, city_id c, deleted_at IS NOT NULL del FROM applications WHERE season_year=2026 AND (pu_number IN (1804,2411) OR id IN (1804,2411))" holders
+          q "SELECT pu_number pu, id, straggler s, deleted_at IS NOT NULL del FROM applications WHERE season_year=2026 AND pu_number BETWEEN 2400 AND 2499 ORDER BY pu_number" straggler_block
+          q "SELECT h.application_id a, h.at, h.area, h.summary FROM application_history h JOIN applications x ON x.id=h.application_id WHERE x.season_year=2026 AND x.last_name LIKE 'Schul%' AND x.first_name LIKE 'Cass%' ORDER BY h.at" history
+          q "SELECT pu_number pu, COUNT(*) n, GROUP_CONCAT(id) ids FROM applications WHERE season_year=2026 AND pu_number IS NOT NULL GROUP BY pu_number HAVING n>1" duplicates
