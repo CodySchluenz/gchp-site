@@ -1,5 +1,5 @@
 import type { CleanApplication } from './validation/application';
-import { blockBaseFor, blockRange, BLOCK_SIZE } from './pickup-numbers';
+import { blockBaseFor, blockRange, BLOCK_SIZE, STRAGGLER_BASE } from './pickup-numbers';
 import { duplicateKey } from './duplicates';
 
 export type ContentBlock = { id: number; title: string; subtitle: string; body: string };
@@ -462,6 +462,74 @@ export async function setPuNumber(
   }
   await db.prepare('UPDATE applications SET pu_number = ? WHERE id = ?').bind(n, id).run();
   return { ok: true };
+}
+
+// The next pickup number nobody has used in a block this season, or null if
+// the block is full. Counts soft-deleted rows, same as assignPuNumber: numbers
+// are never reused. Shown to Sherlyn when a number she typed is taken
+// (2026-12-03: she typed 2411, it was taken, and the old message only gave the
+// other record's id, which she read as a pickup number).
+export async function nextFreeInBlock(db: D1Database, seasonYear: number, base: number): Promise<number | null> {
+  const { min, max } = blockRange(base);
+  const row = await db
+    .prepare('SELECT COALESCE(MAX(pu_number) + 1, ?2) AS n FROM applications WHERE season_year = ?1 AND pu_number BETWEEN ?2 AND ?3')
+    .bind(seasonYear, min, max)
+    .first<{ n: number }>();
+  const n = row?.n ?? min;
+  return n <= max ? n : null;
+}
+
+// Who holds a pickup number: enough to name them and link to them.
+export async function puHolder(
+  db: D1Database, seasonYear: number, n: number,
+): Promise<{ id: number; first_name: string; last_name: string; deleted: boolean } | null> {
+  const row = await db
+    .prepare('SELECT id, first_name, last_name, deleted_at FROM applications WHERE season_year = ? AND pu_number = ?')
+    .bind(seasonYear, n)
+    .first<{ id: number; first_name: string; last_name: string; deleted_at: string | null }>();
+  return row ? { id: row.id, first_name: row.first_name, last_name: row.last_name, deleted: row.deleted_at != null } : null;
+}
+
+// One press: mark a family a straggler and give it the next free 2400s number,
+// replacing its town number. Returns the new number, or null if the 2400s are
+// full (nothing changes then). Single guarded UPDATE so two quick presses on
+// two families can't land on the same number.
+export async function giveNextStragglerNumber(db: D1Database, id: number, seasonYear: number): Promise<number | null> {
+  const { min, max } = blockRange(STRAGGLER_BASE);
+  const res = await db
+    .prepare(
+      `UPDATE applications
+         SET straggler = 1,
+             pu_number = (SELECT COALESCE(MAX(pu_number) + 1, ?3) FROM applications
+                          WHERE season_year = ?1 AND pu_number BETWEEN ?3 AND ?4)
+       WHERE id = ?2 AND season_year = ?1
+         AND (SELECT COALESCE(MAX(pu_number) + 1, ?3) FROM applications
+              WHERE season_year = ?1 AND pu_number BETWEEN ?3 AND ?4) <= ?4`,
+    )
+    .bind(seasonYear, id, min, max)
+    .run();
+  if (!res.meta.changes) return null;
+  const row = await db.prepare('SELECT pu_number FROM applications WHERE id = ?').bind(id).first<{ pu_number: number | null }>();
+  return row?.pu_number ?? null;
+}
+
+// Other live applications this season under the same first + last name
+// (case-insensitive). Shown on the application page so a family entered
+// twice (online and from paper) is spotted before two slips go out
+// (Sherlyn 2026-12-03).
+export async function sameNameApplications(
+  db: D1Database, seasonYear: number, id: number, first: string, last: string,
+): Promise<{ id: number; pu_number: number | null; status: string }[]> {
+  const rows = await db
+    .prepare(
+      `SELECT id, pu_number, status FROM applications
+       WHERE season_year = ? AND id != ? AND deleted_at IS NULL
+         AND lower(trim(first_name)) = lower(trim(?)) AND lower(trim(last_name)) = lower(trim(?))
+       ORDER BY id`,
+    )
+    .bind(seasonYear, id, first, last)
+    .all<{ id: number; pu_number: number | null; status: string }>();
+  return rows.results;
 }
 
 export async function setStraggler(db: D1Database, id: number, on: boolean): Promise<void> {

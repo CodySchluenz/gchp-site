@@ -2,7 +2,7 @@
 import '../../../styles/global.css';
 import Admin from '../../../layouts/Admin.astro';
 import {
-  getApplicationDetail, assignPuNumber, setApplicationStatus, softDeleteApplication, setApplicationNotes, setPackingNote, setPuNumber, setStraggler, setCardsGiven,
+  getApplicationDetail, assignPuNumber, nextFreeInBlock, puHolder, giveNextStragglerNumber, sameNameApplications, setApplicationStatus, softDeleteApplication, setApplicationNotes, setPackingNote, setPuNumber, setStraggler, setCardsGiven,
   listPickupDays, setPickupDayOverride,
   setAdoption, clearAdoption, type AdoptionFields,
   addHistory, historyStatements, listHistory, listPossibleDuplicates,
@@ -14,7 +14,7 @@ import { relationshipLabel, NON_FAMILY_RELATIONSHIPS } from '../../../lib/relati
 import { centralDate, centralDateTime } from '../../../lib/dates';
 import { parseMoney } from '../../../lib/validation/application';
 import { describeDecision, describePuChange, describeCardsChanges, describeAdoption } from '../../../lib/history';
-import { shouldMarkStraggler } from '../../../lib/pickup-numbers';
+import { shouldMarkStraggler, STRAGGLER_BASE, BLOCK_SIZE } from '../../../lib/pickup-numbers';
 export const prerender = false;
 
 const env = Astro.locals.runtime.env;
@@ -107,7 +107,18 @@ if (Astro.request.method === 'POST' && Number.isInteger(id)) {
           await addHistory(env.DB, id, actor, 'number', 'Marked as a straggler (has a 2400s number)', now);
         }
       }
-      return Astro.redirect(r.ok ? `${detailUrl}?done=pu` : `${detailUrl}?error=pu_taken&by=${r.takenBy}`, 303);
+      return Astro.redirect(r.ok ? `${detailUrl}?done=pu` : `${detailUrl}?error=pu_taken&by=${r.takenBy}&n=${newPu}`, 303);
+    } else if (act === 'next_straggler') {
+      // One press: straggler + next free 2400s number (Sherlyn 2026-12-03).
+      if (householdType !== 'family') return Astro.redirect(detailUrl, 303);
+      const oldPu = detail.app.pu_number as number | null;
+      const wasStraggler = detail.app.straggler === 1;
+      const got = await giveNextStragglerNumber(env.DB, id, season);
+      if (got == null) return Astro.redirect(`${detailUrl}?error=straggler_full`, 303);
+      const line = describePuChange(oldPu, got);
+      if (line) await addHistory(env.DB, id, actor, 'number', line, now);
+      if (!wasStraggler) await addHistory(env.DB, id, actor, 'number', 'Marked as a straggler', now);
+      return Astro.redirect(`${detailUrl}?done=straggler_number`, 303);
     } else if (act === 'set_straggler') {
       const on = String(form.get('straggler') ?? '') === 'on';
       const wasOn = detail.app.straggler === 1;
@@ -184,6 +195,12 @@ if (Astro.request.method === 'POST' && Number.isInteger(id)) {
 
 const detail = Number.isInteger(id) ? await getApplicationDetail(env.DB, id) : null;
 const dups = detail ? await listPossibleDuplicates(env.DB, id) : [];
+// Same first + last name but a different address (the check above needs the
+// address to match). Sherlyn 2026-12-03: a family entered twice gets two slips.
+const sameName = detail
+  ? (await sameNameApplications(env.DB, detail.app.season_year as number, id, String(detail.app.first_name ?? ''), String(detail.app.last_name ?? '')))
+      .filter((r) => !dups.some((d) => d.id === r.id))
+  : [];
 
 const cookieExisting = Astro.cookies.get('csrf')?.value ?? '';
 const cookieValue = /^[0-9a-f]{64}$/.test(cookieExisting) ? cookieExisting : newCsrfCookieValue();
@@ -193,9 +210,25 @@ const csrfToken = await csrfTokenFor(env.CSRF_SECRET, cookieValue);
 const flags = new URL(Astro.request.url).searchParams;
 const done = flags.get('done');
 const mail = flags.get('mail');
+// A number she typed was already taken: name who has it, link to them, and
+// offer the next free number in that block (Sherlyn 2026-12-03 read the old
+// "used by application #1804" — a record id — as a pickup number).
+const takenN = flags.get('error') === 'pu_taken' ? Number(flags.get('n')) : NaN;
+const taken = detail && Number.isInteger(takenN) && takenN > 0
+  ? {
+      n: takenN,
+      holder: await puHolder(env.DB, detail.app.season_year as number, takenN),
+      next: takenN >= 100 && takenN < 2700
+        ? await nextFreeInBlock(env.DB, detail.app.season_year as number, Math.floor(takenN / BLOCK_SIZE) * BLOCK_SIZE)
+        : null,
+    }
+  : null;
+const nextStraggler = detail && detail.app.household_type === 'family'
+  ? await nextFreeInBlock(env.DB, detail.app.season_year as number, STRAGGLER_BASE)
+  : null;
 const mailNote = mail === 'ok' ? ' The email was sent.' : mail === 'fail' ? ' The email could not be sent right now — the application is still saved.' : '';
-const banner = done === 'approved' ? `Approved.${mailNote}` : done === 'denied' ? `Marked as denied.${mailNote}` : done === 'notes' ? 'Your notes were saved.' : done === 'packing_note' ? 'Packing note saved.' : done === 'cards' ? 'Cards saved.' : done === 'pu' ? 'Pickup number saved.' : done === 'straggler' ? 'Straggler setting saved.' : done === 'pickup_day' ? 'Pickup day saved.' : done === 'created' ? 'Paper application entered.' : done === 'adopted' ? `Marked as adopted.${mailNote}` : done === 'adoption_saved' ? 'Adoption details saved.' : done === 'adoption_cleared' ? 'Adoption mark removed.' : flags.get('error') === 'csrf' ? 'That didn\'t save — please try again.' : flags.get('error') === 'pu_bad' ? 'Please enter a whole number, like 803.' : flags.get('error') === 'pu_taken' ? `That number is already used by application #${flags.get('by') ?? ''}.` : flags.get('error') === 'adopter_name' ? 'Please enter who is adopting this family.' : flags.get('error') === 'adoption_gate' ? 'That could not be saved — this family\'s application is not approved with sharing allowed. Check Edit details.' : '';
-const isErrorBanner = flags.get('error') === 'csrf' || flags.get('error') === 'pu_bad' || flags.get('error') === 'pu_taken' || flags.get('error') === 'adopter_name' || flags.get('error') === 'adoption_gate';
+const banner = done === 'approved' ? `Approved.${mailNote}` : done === 'denied' ? `Marked as denied.${mailNote}` : done === 'notes' ? 'Your notes were saved.' : done === 'packing_note' ? 'Packing note saved.' : done === 'cards' ? 'Cards saved.' : done === 'pu' ? 'Pickup number saved.' : done === 'straggler_number' ? 'Marked as a straggler and given the next 2400s number.' : done === 'straggler' ? 'Straggler setting saved.' : done === 'pickup_day' ? 'Pickup day saved.' : done === 'created' ? 'Paper application entered.' : done === 'adopted' ? `Marked as adopted.${mailNote}` : done === 'adoption_saved' ? 'Adoption details saved.' : done === 'adoption_cleared' ? 'Adoption mark removed.' : flags.get('error') === 'csrf' ? 'That didn\'t save — please try again.' : flags.get('error') === 'pu_bad' ? 'Please enter a whole number, like 803.' : flags.get('error') === 'pu_taken' ? '' : flags.get('error') === 'straggler_full' ? 'All the 2400s numbers are used. Type a number by hand instead.' : flags.get('error') === 'adopter_name' ? 'Please enter who is adopting this family.' : flags.get('error') === 'adoption_gate' ? 'That could not be saved — this family\'s application is not approved with sharing allowed. Check Edit details.' : '';
+const isErrorBanner = flags.get('error') === 'csrf' || flags.get('error') === 'pu_bad' || flags.get('error') === 'straggler_full' || flags.get('error') === 'adopter_name' || flags.get('error') === 'adoption_gate';
 
 const money = (v: unknown) => (v == null ? '—' : `$${Number(v).toFixed(2)}`);
 const yesno = (v: unknown) => (v === 1 || v === true ? 'Yes' : 'No');
@@ -234,6 +267,17 @@ const pickupDays = detail && a.household_type === 'family' ? await listPickupDay
     <p class="mt-4">That application could not be found. It may have been deleted.</p>
   ) : (
     <>
+      {flags.get('error') === 'pu_taken' && (
+        <div class="mt-4 rounded border-l-4 border-berry-700 bg-white p-4" role="alert">
+          <p class="font-bold text-berry-800">
+            {taken?.holder
+              ? <>Number {taken.n} is already used by {taken.holder.first_name} {taken.holder.last_name}{taken.holder.deleted ? ' (a deleted application — deleted numbers are never reused)' : ''}. Nothing was changed.</>
+              : <>That number is already used by another family. Nothing was changed.</>}
+          </p>
+          {taken?.next != null && <p class="mt-1 text-lg">The next free number in the {Math.floor(taken.n / 100) * 100}s is <strong>{taken.next}</strong>.</p>}
+          {taken?.holder && !taken.holder.deleted && <p class="mt-1"><a href={`/admin/applications/${taken.holder.id}`} class="font-semibold text-berry-700 underline">Open {taken.holder.first_name} {taken.holder.last_name}'s application</a></p>}
+        </div>
+      )}
       {banner && (isErrorBanner ? (
         <div class="mt-4 rounded border-l-4 border-berry-700 bg-white p-4" role="alert"><p class="font-bold text-berry-800">{banner}</p></div>
       ) : (
@@ -322,6 +366,19 @@ const pickupDays = detail && a.household_type === 'family' ? await listPickupDay
         <a href={`/admin/applications/${id}/employers`} class="rounded border-2 border-holly-700 px-4 py-3 font-bold text-holly-800 hover:bg-holly-100">Edit jobs</a>
       </section>
 
+      {sameName.length > 0 && (
+        <section class="mt-4 rounded border-l-4 border-gold-500 bg-white p-4" role="note">
+          {sameName.map((d) => (
+            <p class="text-lg">
+              <strong>There is another application under this same name</strong>
+              {' '}({d.status}{d.pu_number != null ? `, pickup number ${d.pu_number}` : ', no pickup number'}).
+              If it's the same family, keep one and delete the other so only one slip prints.
+              <a href={`/admin/applications/${d.id}`} class="ml-2 font-semibold text-berry-700 underline">Open the other one</a>
+            </p>
+          ))}
+        </section>
+      )}
+
       {dups.length > 0 && (
         <section class="mt-4 rounded border-l-4 border-gold-500 bg-white p-4" role="note">
           {dups.map((d) => (
@@ -401,6 +458,16 @@ const pickupDays = detail && a.household_type === 'family' ? await listPickupDay
             </label>
             <button type="submit" name="act" value="set_straggler" class="mt-2 rounded border-2 border-holly-700 px-4 py-2 font-semibold text-holly-800 hover:bg-holly-100">Save straggler setting</button>
           </form>
+          {a.household_type === 'family' && !(a.straggler === 1 && Number(a.pu_number) >= STRAGGLER_BASE && Number(a.pu_number) < STRAGGLER_BASE + BLOCK_SIZE) && (
+            <form method="post" class="mt-3" data-confirm={nextStraggler != null ? `Make this family a straggler and change its pickup number${a.pu_number != null ? ` from ${a.pu_number}` : ''} to ${nextStraggler}?` : undefined}>
+              <input type="hidden" name="csrf_token" value={csrfToken} />
+              {nextStraggler != null ? (
+                <button type="submit" name="act" value="next_straggler" class="rounded bg-holly-700 px-4 py-3 text-lg font-bold text-white hover:bg-holly-900">Make a straggler and give number {nextStraggler}</button>
+              ) : (
+                <p class="text-stone-600">All the 2400s numbers are used. Type a number by hand above.</p>
+              )}
+            </form>
+          )}
           {a.household_type === 'family' && a.status === 'approved' && a.adopted !== 1 && !detail?.pickup_day && (
             <div class="mt-4 rounded border-l-4 border-gold-500 bg-white p-4" role="status">
               <p class="text-lg font-semibold">This family's pickup slip has no pickup day — it would print with a blank line.
