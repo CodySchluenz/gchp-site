@@ -213,23 +213,3 @@ with the host; the old .com now redirects/retired per the runbook's post-cutover
 No purge feature. The admin will not get a purge-prior-seasons capability (reverses the original
 CLAUDE.md intent). Records are deliberately kept for the yearly county audit; if the Board ever
 wants old seasons cleared, it is a developer task on explicit request.
-
-## Email optional on the Family form (2026-12-08)
-
-(Reverses the original spec row "`email` | required" in 2026-07-12-gchp-site-design.md §3.)
-
-Sherlyn asked whether families without email were being turned away: the online Family form
-required an email, so those families could only apply on paper or through the message line (the
-old site had email optional — 11 of 2025's 238 families gave none). She had also been typing paper
-applications into the PUBLIC form (with an old dead address) instead of Admin → "Enter a paper
-application", which never asked for email.
-
-Owner decision: email is optional on the Family form, with the same rules the Elderly/Disabled
-form has always used (blank is fine; once given it must look right and match the confirm box).
-- Families with no email hear from us by mail (the Pick Up Notice, which every approved pickup
-  family already gets) or by phone (still required). Denials have no automatic notice — Sherlyn
-  calls or mails a note if she wants them told (the old site never sent denials at all).
-  Adopted families get no Pick Up Notice, so with no email she calls them; the adopter also calls.
-- Both online forms show "No email? That's OK" under the email box, skip the confirmation email
-  when it is blank, and send the applicant to /apply/thank-you-no-email — a twin of the thank-you
-  page that promises mail or phone instead of an email (`thankYouPath` in src/lib/apply-thanks.ts).

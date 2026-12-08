@@ -57,11 +57,9 @@ export function validateAbout(input: ApplicationInput, errors: Errors): AboutCle
 
   if (phone === '') errors.phone = 'We need your phone number so we can reach you about pickup.';
 
-  // Email is OPTIONAL (owner decision 2026-12-08 — families without email
-  // were being turned away online). Same rules as the Elderly/Disabled form:
-  // blank is fine; once given it must look right and match the confirm box.
-  // Families with no email hear from us by mail (the Pick Up Notice) or phone.
-  if (email !== '' && !EMAIL_RE.test(email)) {
+  if (email === '') {
+    errors.email = 'Please enter your email address — we use it to send your approval.';
+  } else if (!EMAIL_RE.test(email)) {
     errors.email = "That email address doesn't look quite right — please check it.";
   }
   if (email !== '' && errors.email === undefined) {
