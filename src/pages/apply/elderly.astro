@@ -12,6 +12,7 @@ import { validateElderlyApplication } from '../../lib/validation/application-eld
 import { centralYear } from '../../lib/dates';
 import { renderApplicationReceivedEmail } from '../../lib/email/render';
 import { sendEmail } from '../../lib/email/send';
+import { thankYouPath } from '../../lib/apply-thanks';
 import { allowRequest, D1RateStore } from '../../lib/rate-limit';
 export const prerender = false;
 
@@ -92,7 +93,8 @@ if (Astro.request.method === 'POST' && open) {
             renderApplicationReceivedEmail(result.clean.firstName),
           );
         }
-        return Astro.redirect('/apply/thank-you', 303);
+        // No email given -> a thank-you page that doesn't promise one.
+        return Astro.redirect(thankYouPath(result.clean.email), 303);
       }
     } else {
       errors = result.errors;
@@ -233,8 +235,9 @@ const errorEntries = Object.entries(errors);
             <div>
               <label for="email" class="block font-semibold">Email address <span class="font-normal">(optional)</span></label>
               <input type="email" id="email" name="email" value={values.email ?? ''} autocomplete="email"
-                aria-invalid={errors.email ? 'true' : undefined} aria-describedby={errors.email ? 'email-error' : undefined} class={input} />
+                aria-invalid={errors.email ? 'true' : undefined} aria-describedby={errors.email ? 'email-hint email-error' : 'email-hint'} class={input} />
               <FieldError id="email" errors={errors} />
+              <p id="email-hint" class="mt-1 text-base text-stone-600">No email? That's OK — leave both email boxes empty. We'll reach you by mail or phone.</p>
             </div>
             <div>
               <label for="email_confirm" class="block font-semibold">Type your email again</label>

@@ -73,11 +73,31 @@ describe('validateAbout', () => {
     const errors: Errors = {};
     expect(validateAbout({}, errors)).toBeNull();
     for (const k of [
-      'first_name', 'last_name', 'address', 'city_id', 'phone', 'email',
+      'first_name', 'last_name', 'address', 'city_id', 'phone',
       'full_time_residence', 'years_received_help', 'adopted_last_year',
     ]) {
       expect(errors[k], `missing error for ${k}`).toBeTruthy();
     }
+    // Email is optional (owner decision 2026-12-08) — never an error when blank.
+    expect(errors.email).toBeUndefined();
+    expect(errors.email_confirm).toBeUndefined();
+  });
+
+  // Owner decision 2026-12-08 (after Sherlyn found families with no email
+  // could not apply online): email is optional on the family form, same
+  // rules as the Elderly/Disabled form. Families without one hear from us
+  // by mail (the Pick Up Notice) or phone.
+  it('treats email as optional: blank email and blank confirm are fine', () => {
+    const errors: Errors = {};
+    const clean = validateAbout({ ...goodAbout, email: '', email_confirm: '' }, errors);
+    expect(errors).toEqual({});
+    expect(clean?.email).toBe('');
+  });
+
+  it('still requires the confirm box once an email is given', () => {
+    const errors: Errors = {};
+    expect(validateAbout({ ...goodAbout, email_confirm: '' }, errors)).toBeNull();
+    expect(errors.email_confirm).toBeTruthy();
   });
 
   it('catches an email/confirm mismatch on email_confirm', () => {
