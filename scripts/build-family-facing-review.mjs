@@ -86,14 +86,14 @@ const page = `<!doctype html>
 <body>
 
 <h1>What Families See — Review Copy</h1>
-<p class="note">August 2026 · Every email and paper a family can receive from the Holiday Project website,
+<p class="note">Updated December 2026 · Every email and paper a family can receive from the Holiday Project website,
 shown exactly as it goes out, with a note on when each one happens.</p>
 
 <h2>The journey, in order</h2>
 <ol>
   <li>A family applies online and immediately sees the <strong>thank-you page</strong> (below), and gets
     <strong>Email 1</strong> if they typed an email address (the Elderly/Disabled form makes email optional —
-    no address means no emails; everything else still works).</li>
+    no address means no emails, and they see the no-email thank-you page instead; everything else still works).</li>
   <li>You review and decide: approve → <strong>Email 2</strong> (family) or <strong>Email 3</strong>
     (elderly/disabled). Deny → <strong>Email 4</strong>.</li>
   <li>If you later mark a family adopted → <strong>Email 5</strong>.</li>
@@ -104,17 +104,32 @@ shown exactly as it goes out, with a note on when each one happens.</p>
 </ol>
 
 <h2>The thank-you page (on screen, right after they press Send)</h2>
+<p class="note">Everyone who typed an email address (every family, and elderly/disabled households who gave one):</p>
 <section class="item"><div class="envelope"><div class="emailpaper">
   <p style="font-size:19px;font-weight:bold;color:#14532d;margin:0;">We received your application. Thank you!</p>
   <div style="border-left:4px solid #14532d;background:#fff;padding:10px 14px;margin-top:10px;">
     <p style="font-weight:bold;color:#14532d;margin:0;">Here's what happens next:</p>
     <ol><li>Our volunteers will review your application.</li>
     <li>You'll get an email from us when we've reviewed it, telling you how you'll receive your gifts.</li></ol>
-    <p style="margin:6px 0 0;">You don't need to do anything else right now. A confirmation email is on its way to your inbox.</p>
+    <p style="margin:6px 0 0;">You don't need to do anything else right now. A confirmation email is on its way to your inbox. If you don't see it in a few minutes, check your spam or junk folder and mark it "Not spam" so our later emails reach you.</p>
   </div>
   <p style="margin:10px 0 0;">Your information is private. We use it only to prepare your family's gifts, and we never share your name with donors or sponsors without your permission.</p>
   <p style="margin:8px 0 0;">Questions? Call our message line at <strong>608-723-2136 ext 1194</strong> and leave your name and phone number. You can also check <u>this year's pickup schedule</u>.</p>
 </div></div></section>
+<div style="break-inside:avoid;page-break-inside:avoid;">
+<p class="note">An elderly/disabled household that left email blank (new December 2026):</p>
+<section class="item"><div class="envelope"><div class="emailpaper">
+  <p style="font-size:19px;font-weight:bold;color:#14532d;margin:0;">We received your application. Thank you!</p>
+  <div style="border-left:4px solid #14532d;background:#fff;padding:10px 14px;margin-top:10px;">
+    <p style="font-weight:bold;color:#14532d;margin:0;">Here's what happens next:</p>
+    <ol><li>Our volunteers will review your application.</li>
+    <li>You didn't give us an email address, and that's OK. We'll reach you by mail or by phone, telling you how you'll receive your gifts.</li></ol>
+    <p style="margin:6px 0 0;">You don't need to do anything else right now. Please watch your mailbox and keep your phone working so we can reach you.</p>
+  </div>
+  <p style="margin:10px 0 0;">Your information is private. We use it only to prepare your family's gifts, and we never share your name with donors or sponsors without your permission.</p>
+  <p style="margin:8px 0 0;">Questions? Call our message line at <strong>608-723-2136 ext 1194</strong> and leave your name and phone number. You can also check <u>this year's pickup schedule</u>.</p>
+</div></div></section>
+</div>
 
 <h2 class="pagebreak">The five emails</h2>
 ${emailBlock('Email 1 of 5 — sent the moment an application arrives', emails.received.subject,

@@ -12,6 +12,7 @@ import { validateElderlyApplication } from '../../lib/validation/application-eld
 import { centralYear } from '../../lib/dates';
 import { renderApplicationReceivedEmail } from '../../lib/email/render';
 import { sendEmail } from '../../lib/email/send';
+import { thankYouPath } from '../../lib/apply-thanks';
 import { allowRequest, D1RateStore } from '../../lib/rate-limit';
 export const prerender = false;
 
@@ -92,7 +93,8 @@ if (Astro.request.method === 'POST' && open) {
             renderApplicationReceivedEmail(result.clean.firstName),
           );
         }
-        return Astro.redirect('/apply/thank-you', 303);
+        // No email given -> a thank-you page that doesn't promise one.
+        return Astro.redirect(thankYouPath(result.clean.email), 303);
       }
     } else {
       errors = result.errors;
